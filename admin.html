@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST-WL Admin Panel (HQ)</title>
+<style>
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f4f6f8;margin:0;padding:12px;color:#222}
+.card{max-width:1100px;margin:0 auto 12px;background:#fff;border-radius:10px;padding:16px 18px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+h1{margin:0 0 2px;font-size:22px;color:#1a3c6e}h2{font-size:16px;color:#1a3c6e;margin:0 0 8px}.sub{color:#667;font-size:13px;margin-bottom:10px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}label.l{display:block;font-size:12px;font-weight:bold;color:#445;margin-bottom:3px}
+select,input[type=password],input[type=text],input[type=file]{padding:8px;border:1px solid #bbc;border-radius:6px;font-size:14px}
+button{background:#1a3c6e;color:#fff;border:0;border-radius:6px;padding:9px 16px;font-size:14px;cursor:pointer}button:disabled{background:#aab3bd;cursor:not-allowed}button.g{background:#0d7a3f}button.r{background:#c0392b}button.s{background:#fff;color:#1a3c6e;border:1px solid #1a3c6e;padding:6px 10px;font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #ccd;padding:5px 7px;text-align:center}th{background:#1a3c6e;color:#fff}td.l{text-align:left}
+.tw{overflow:auto;max-height:300px;border:1px solid #ccd;border-radius:6px;margin:8px 0}
+#msg{margin:10px 0;padding:9px 12px;border-radius:6px;background:#eef3fa;border-left:4px solid #1a3c6e;font-size:14px;white-space:pre-line}#msg.err{background:#fdeaea;border-color:#c0392b}#msg.ok{background:#e8f6ee;border-color:#0d7a3f}
+.hide{display:none}.note{font-size:12px;color:#667;margin:4px 0}ul.e{font-size:13px;color:#a02;max-height:160px;overflow:auto;margin:6px 0}
+.bar{height:10px;background:#dde;border-radius:5px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;width:0;background:#0d7a3f}
+</style></head><body>
+<div class="card"><h1>Welcome / Alert Letters &mdash; Admin Panel (HQ only)</h1>
+<div class="sub">Upload the semi-filled Excel register; Divisions then complete the blank cells in the weekly form.</div>
+<div class="row"><div><label class="l">HQ Password</label><input type="password" id="pw" style="width:220px" autocomplete="off"></div><button id="login">Login</button></div>
+<div id="msg" class="hide"></div></div>
+
+<div id="main" class="hide">
+<div class="card"><h2>1. Upload Excel</h2>
+ <div class="row">
+  <div><label class="l">Letter type</label><select id="type"><option value="Welcome">Welcome Letters</option><option value="Alert">Alert Letters</option></select></div>
+  <div><label class="l">Excel file (.xlsx / .xls / .csv)</label><input type="file" id="file" accept=".xlsx,.xls,.csv"></div>
+  <div><label class="l">If a letter already exists (same GSTIN + Letter Date)</label><select id="mode">
+    <option value="merge">Add new letters only; fill blanks - keep Division entries (safe)</option>
+    <option value="overwrite">Also overwrite Range / Centre-State / Action / Remarks from Excel</option>
+    <option value="replace">REPLACE the whole register (dangerous)</option></select></div>
+  <button class="s" id="tpl">Download blank template</button>
+ </div>
+ <div class="note">Columns read: Sr. No. | Letter Date | Division | GSTIN | Legal Name | Trade Name | Commissionerate | Range | Centre/State | Action Taken (Yes/No) | Remarks. The header row is found automatically (looks for "GSTIN"). Only sheets that contain it are read; the "Summary" sheet is ignored.</div>
+ <div id="prev" class="hide"><div class="note" id="prevsum"></div><ul class="e" id="prevErr"></ul><div class="tw"><table id="prevT"></table></div>
+  <button id="send" class="g">Upload to Google Sheet</button> <span id="rep"></span><div class="bar"><i id="pb"></i></div></div>
+</div>
+<div class="card"><h2>2. Register status</h2><button class="s" id="refresh">Refresh</button><div id="ov"></div>
+ <h2 style="margin-top:16px">Upload log (latest)</h2><div class="tw"><table id="lg"></table></div></div>
+<div class="card"><h2>3. Find a letter / re-open</h2>
+ <div class="row"><div><label class="l">Type</label><select id="stype"><option value="Welcome">Welcome</option><option value="Alert">Alert</option></select></div>
+ <div><label class="l">GSTIN or name (min 3 characters)</label><input type="text" id="q" style="width:260px"></div><button id="search">Search</button></div>
+ <div class="tw"><table id="sres"></table></div>
+ <div class="note">"Re-open" clears the Action Taken of that letter, so the Division can edit it again even if it was locked as "Yes".</div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbzru-qEV2_yzA14lGw5aXo1XszX1VnIlsIPw9_yVP7WYVBHrQ2qhRKB08X8YXR6qfJ3mQ/exec';
+const $ = id => document.getElementById(id);
+const CHUNK = 150;
+const COLS = ['Sr. No.','Letter Date','Division','GSTIN','Legal Name','Trade Name','Commissionerate','Range','Centre/State','Action Taken (Yes/No)','Remarks'];
+let PW = '', PARSED = [], ERR = [], busy = false;
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function say(m, c){ const e = $('msg'); e.className = c || ''; e.textContent = m; e.classList.toggle('hide', !m); }
+function jsonp(params, timeout){
+  return new Promise((res, rej) => { const cb = 'cb_' + Math.random().toString(36).slice(2), s = document.createElement('script');
+    const t = setTimeout(() => { cl(); rej(new Error('Timeout')); }, timeout || 35000); function cl(){ clearTimeout(t); delete window[cb]; s.remove(); }
+    window[cb] = d => { cl(); res(d); }; s.onerror = () => { cl(); rej(new Error('Network error')); };
+    s.src = API_URL + '?' + Object.keys(params).map(k => encodeURIComponent(k)+'='+encodeURIComponent(params[k])).join('&') + '&callback=' + cb; document.body.appendChild(s); });
+}
+async function post(body){
+  const rid = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2,8); body.Rid = rid; body.Unit = 'HQ'; body.Password = PW;
+  try { await fetch(API_URL, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)}); } catch(e){}
+  for (let i = 0; i < 40; i++){ await new Promise(r => setTimeout(r, i < 3 ? 1500 : 3000));
+    try { const r = await jsonp({action:'result', rid}, 20000); if (r.status !== 'pending') return r; } catch(e){} }
+  return {status:'error', message:'No confirmation received - check Upload log before retrying'};
+}
+$('login').onclick = async () => {
+  if (API_URL.indexOf('PASTE_') === 0){ say('API_URL is not set in this page.', 'err'); return; }
+  PW = $('pw').value; say('Checking...');
+  try { const r = await jsonp({action:'checkPassword', unit:'HQ', password:PW});
+    if (r.status === 'success' && r.isAdmin){ say('Logged in', 'ok'); $('main').classList.remove('hide'); overview(); } else say('Wrong password', 'err');
+  } catch(e){ say(e.message, 'err'); }
+};
+async function overview(){
+  const r = await jsonp({action:'adminOverview', unit:'HQ', password:PW}).catch(e => ({status:'error',message:e.message}));
+  if (r.status !== 'success'){ $('ov').textContent = r.message; return; }
+  let h = '';
+  Object.keys(r.types).forEach(k => { const t = r.types[k];
+    h += '<p><b>' + t.label + '</b> &mdash; ' + t.total + ' letters</p><div class="tw"><table><tr><th>Division</th><th>Letters</th><th>Action Yes</th><th>Action No</th><th>Blank</th></tr>' +
+      Object.keys(t.byUnit).map(u => { const b = t.byUnit[u]; return '<tr><td class="l">'+esc(u)+'</td><td>'+b.total+'</td><td>'+b.yes+'</td><td>'+b.no+'</td><td>'+b.blank+'</td></tr>'; }).join('') + '</table></div>'; });
+  $('ov').innerHTML = h;
+  $('lg').innerHTML = '<tr><th>Time</th><th>Type</th><th>Batch</th><th>Chunk</th><th>Mode</th><th>New</th><th>Upd</th><th>Same</th><th>Err</th><th>Action</th></tr>' + r.log.map(v => '<tr>' + v.map(c => '<td>'+esc(c)+'</td>').join('') + '</tr>').join('');
+}
+$('refresh').onclick = overview;
+
+function parseDate(v){
+  if (v instanceof Date) return v.getFullYear()+'-'+('0'+(v.getMonth()+1)).slice(-2)+'-'+('0'+v.getDate()).slice(-2);
+  if (typeof v === 'number'){ const d = XLSX.SSF.parse_date_code(v); return d ? d.y+'-'+('0'+d.m).slice(-2)+'-'+('0'+d.d).slice(-2) : ''; }
+  const s = String(v == null ? '' : v).trim(); let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2);
+  m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(s); return m ? m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2) : '';
+}
+const ALIAS = {'HAL-1':1,'HAL1':1,'HALDIA-I':1,'HALDIA I':1,'HALDIA-1':1,'HALDIA 1':1,'HAL-2':1,'HAL2':1,'HALDIA-II':1,'HALDIA II':1,'HALDIA-2':1,'HALDIA 2':1,'JPD':1,'JUNGLEPUR':1,'JUNGLEPUR DIVISION':1,'KGP':1,'KHARAGPUR':1,'KHARAGPUR DIVISION':1,'A&N':1,'AN':1,'ANDAMAN & NICOBAR':1,'ANDAMAN AND NICOBAR':1,'ANDAMAN&NICOBAR':1};
+function normHeader(h){ return String(h == null ? '' : h).toLowerCase().replace(/[^a-z]/g, ''); }
+const HMAP = {srno:'sr', letterdate:'Letter_Date', division:'Division', gstin:'GSTIN', legalname:'Legal_Name', tradename:'Trade_Name', commissionerate:'Commissionerate',
+  range:'Range', centrestate:'Centre_State', actiontakenyesno:'Action_Taken', actiontaken:'Action_Taken', remarks:'Remarks'};
+$('file').onchange = async () => {
+  PARSED = []; ERR = []; $('prev').classList.add('hide'); const f = $('file').files[0]; if (!f) return;
+  try {
+    const wb = XLSX.read(await f.arrayBuffer(), {type:'array'}), seen = {}; let sheets = 0;
+    wb.SheetNames.forEach(sn => {
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:''});
+      const hi = aoa.findIndex(r => r.some(c => normHeader(c) === 'gstin')); if (hi < 0) return; sheets++;
+      const idx = {}; aoa[hi].forEach((c, j) => { const k = HMAP[normHeader(c)]; if (k && !(k in idx)) idx[k] = j; });
+      if (!('GSTIN' in idx) || !('Letter_Date' in idx) || !('Division' in idx)){ ERR.push('Sheet "'+sn+'": GSTIN / Letter Date / Division column missing'); return; }
+      for (let i = hi + 1; i < aoa.length; i++){
+        const r = aoa[i]; if (r.every(c => String(c).trim() === '')) continue;
+        const o = {_n: sn + ' r' + (i+1)}; Object.keys(idx).forEach(k => { if (k !== 'sr') o[k] = r[idx[k]]; });
+        o.GSTIN = String(o.GSTIN || '').toUpperCase().replace(/\s+/g, ''); o.Letter_Date = parseDate(o.Letter_Date);
+        const dv = String(o.Division || '').toUpperCase().replace(/\s+/g, ' ').trim();
+        if (!/^[0-9A-Z]{15}$/.test(o.GSTIN)){ ERR.push(o._n + ': GSTIN "' + o.GSTIN + '" is not 15 characters'); continue; }
+        if (!o.Letter_Date){ ERR.push(o._n + ': invalid Letter Date'); continue; }
+        if (!ALIAS[dv]){ ERR.push(o._n + ': unknown Division "' + o.Division + '"'); continue; }
+        const key = o.GSTIN + '|' + o.Letter_Date; if (seen[key]){ continue; }   // same letter repeated in the division-wise sheets: keep one
+        seen[key] = 1; PARSED.push(o);
+      }
+    });
+    if (!sheets) ERR.push('No sheet with a GSTIN column found.');
+    $('prev').classList.remove('hide');
+    const by = {}; PARSED.forEach(o => { by[o.Division] = (by[o.Division] || 0) + 1; });
+    $('prevsum').textContent = PARSED.length + ' valid letters ready (' + Object.keys(by).map(k => k + ': ' + by[k]).join(', ') + '); ' + ERR.length + ' row(s) skipped. Duplicate rows (same GSTIN + date, e.g. repeated in division sheets) are read once.';
+    $('prevErr').innerHTML = ERR.slice(0, 50).map(e => '<li>'+esc(e)+'</li>').join('');
+    $('prevT').innerHTML = '<tr><th>Date</th><th>Division</th><th>GSTIN</th><th>Legal Name</th><th>Range</th><th>Action</th></tr>' + PARSED.slice(0, 8).map(o => '<tr><td>'+o.Letter_Date+'</td><td>'+esc(o.Division)+'</td><td>'+o.GSTIN+'</td><td class="l">'+esc(o.Legal_Name)+'</td><td>'+esc(o.Range)+'</td><td>'+esc(o.Action_Taken)+'</td></tr>').join('');
+    $('send').disabled = !PARSED.length;
+  } catch(e){ say('Could not read file: ' + e.message, 'err'); }
+};
+$('send').onclick = async () => {
+  if (busy || !PARSED.length) return; const mode = $('mode').value, type = $('type').value; let confirmWord = '';
+  if (mode === 'replace'){ confirmWord = prompt('This DELETES the existing ' + type + ' register (including Division entries) and loads only this file.\nType REPLACE to continue:'); if (confirmWord !== 'REPLACE') return; }
+  else if (!confirm('Upload ' + PARSED.length + ' ' + type + ' letters (' + mode + ')?')) return;
+  busy = true; $('send').disabled = true; const batch = 'B' + Date.now().toString(36), n = Math.ceil(PARSED.length / CHUNK); let ins = 0, upd = 0, same = 0, errs = [];
+  for (let c = 0; c < n; c++){
+    $('rep').textContent = 'Uploading chunk ' + (c+1) + ' of ' + n + '...'; $('pb').style.width = (c * 100 / n) + '%';
+    const rows = PARSED.slice(c * CHUNK, (c + 1) * CHUNK).map(o => ({_n:o._n, Letter_Date:o.Letter_Date, Division:o.Division, GSTIN:o.GSTIN, Legal_Name:o.Legal_Name, Trade_Name:o.Trade_Name,
+      Commissionerate:o.Commissionerate, Range:o.Range, Centre_State:o.Centre_State, Action_Taken:o.Action_Taken, Remarks:o.Remarks}));
+    const r = await post({Action:'adminUpload', Type:type, Mode:mode, Confirm:confirmWord, BatchId:batch, Chunk:c+1, Chunks:n, rows});
+    if (r.status !== 'success'){ $('rep').textContent = 'Stopped at chunk ' + (c+1) + ': ' + (r.message || 'error') + '. Re-upload in "Add new only" mode to continue safely.'; busy = false; $('send').disabled = false; return; }
+    ins += r.inserted; upd += r.updated; same += r.unchanged; errs = errs.concat(r.errors || []);
+  }
+  $('pb').style.width = '100%'; $('rep').textContent = 'Done: ' + ins + ' new, ' + upd + ' updated, ' + same + ' unchanged' + (errs.length ? ', ' + errs.length + ' rejected by server' : '') + '.';
+  if (errs.length) $('prevErr').innerHTML = errs.slice(0, 50).map(e => '<li>'+esc(e)+'</li>').join('');
+  busy = false; $('send').disabled = false; overview();
+};
+$('tpl').onclick = () => {
+  const aoa = [['Welcome / Alert Letters - Division-wise Register'],['Fill columns A to G (HQ). Columns H to K are completed by the Division.'],[], COLS,
+    [1,'01-09-2026','HALDIA-I','19AAAAA0000A1Z5','SAMPLE LEGAL NAME','SAMPLE TRADE NAME','HALDIA','','','','']];
+  const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [7,12,20,18,32,28,14,14,12,14,30].map(w => ({wch:w})); const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Register'); XLSX.writeFile(wb, 'GST-WL_Upload_Template.xlsx');
+};
+$('search').onclick = async () => {
+  const r = await jsonp({action:'adminSearch', unit:'HQ', password:PW, type:$('stype').value, q:$('q').value}).catch(e => ({status:'error',message:e.message}));
+  if (r.status !== 'success'){ $('sres').innerHTML = '<tr><td>'+esc(r.message)+'</td></tr>'; return; }
+  $('sres').innerHTML = '<tr><th>Date</th><th>Unit</th><th>GSTIN</th><th>Legal Name</th><th>Action</th><th>Last filed week</th><th></th></tr>' + r.letters.map((l,i) =>
+    '<tr><td>'+l.date+'</td><td>'+l.unit+'</td><td>'+l.gstin+'</td><td class="l">'+esc(l.legal)+'</td><td>'+esc(l.action)+'</td><td>'+esc(l.lastWeek)+'</td><td><button class="s ro" data-i="'+i+'">Re-open</button></td></tr>').join('');
+  [...document.querySelectorAll('.ro')].forEach(b => b.onclick = async () => { const l = r.letters[+b.dataset.i]; if (!confirm('Re-open ' + l.gstin + ' (' + l.date + ')?')) return;
+    b.disabled = true; const x = await post({Action:'adminReopen', Type:$('stype').value, LetterIDs:[l.id], BatchId:'reopen'}); b.textContent = x.status === 'success' ? 'Re-opened' : 'Failed'; });
+};
+</script></body></html>
