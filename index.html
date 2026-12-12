@@ -59,7 +59,7 @@ td.rm{min-width:260px}td.rm textarea{width:100%;min-width:240px;min-height:44px;
     <label><input type="radio" name="mode" value="Update"> Update (correct a filed report)</label>
     <span class="stat" id="stat"></span>
     <label style="margin-left:auto"><input type="checkbox" id="onlyPend"> Show only incomplete</label>
-    <button class="sec" id="fillRange">Fill blank Range for all</button> <button class="sec" id="fillAction">Set blank Action for all...</button>
+    <button class="sec" id="fillAction">Set blank Action for all...</button>
   </div>
   <div class="legend"><i style="background:#fff9e0"></i>to be filled by Division &nbsp; <i style="background:#f4f7fb"></i>HQ data &nbsp; <i style="background:#eef1f4"></i>locked (already Yes / Disposed in an earlier report)</div>
   <div class="twrap"><table id="tbl"><thead><tr id="thr"></tr></thead><tbody id="tb"></tbody></table></div>
@@ -101,7 +101,7 @@ async function init(){
   if (API_URL.indexOf('PASTE_') === 0){ say('API_URL is not set in this page.', 'err'); return; }
   try {
     CFG = await jsonp({action:'config'});
-    if (CFG.divisions){ UNITS = CFG.divisions; if (CFG.unitNames) Object.keys(CFG.unitNames).forEach(k => { const n = CFG.unitNames[k]; UNIT_NAMES[k] = n === 'HQ A/E' ? 'HQ Anti-Evasion' : n.charAt(0) + n.slice(1).toLowerCase(); }); }
+    if (CFG.divisions){ UNITS = CFG.divisions; if (CFG.unitNames) Object.keys(CFG.unitNames).forEach(k => { if (!UNIT_NAMES[k]) { const n = CFG.unitNames[k]; UNIT_NAMES[k] = n.charAt(0) + n.slice(1).toLowerCase(); } }); }
     UNITS.forEach(u => { const o = document.createElement('option'); o.value = u; o.textContent = u + ' - ' + UNIT_NAMES[u]; $('unit').appendChild(o); });
     const weeks = [];
     let f = CFG.systemStart; const limit = addDays(CFG.today, 2);
@@ -185,7 +185,6 @@ function showType(t){
   $('subMsg').textContent = filed ? ('Filed on ' + d.submitted.at + (d.laterFiled ? ' - locked (a later report is filed)' : '')) : '';
   const S = d.schema;
   $('thr').innerHTML = '<th>#</th><th>' + esc(S.dateLabel) + '</th>' + S.hq.map(h => '<th>' + esc(h.l) + '</th>').join('') + S.edit.map(f => '<th>' + esc(f.l) + '</th>').join('');
-  $('fillRange').classList.toggle('hide', !S.edit.some(f => f.k === 'Range'));
   const act = S.edit.find(f => f.k === 'Action_Taken');
   $('fillAction').classList.toggle('hide', t !== 'Alert');
   renderRows();
@@ -228,10 +227,6 @@ function refresh(){
   });
 }
 $('onlyPend').onchange = refresh;
-$('fillRange').onclick = () => {
-  const v = prompt('Range to put in all blank Range cells:'); if (!v || !v.trim()) return;
-  saveEdits(); DATA[CUR].letters.forEach(l => { if (!l.locked && !l.f.Range) l.f.Range = v.trim(); }); renderRows();
-};
 $('fillAction').onclick = () => {
   const S = sch(), f = S.edit.find(x => x.k === 'Action_Taken'); if (!f) return;
   const v = prompt('Action to put in all blank Action Taken cells (' + f.opts.join(' / ') + '):'); if (!v) return;
