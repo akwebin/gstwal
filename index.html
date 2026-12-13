@@ -64,7 +64,7 @@ td.rm{min-width:260px}td.rm textarea{width:100%;min-width:240px;min-height:44px;
   <div class="legend"><i style="background:#fff9e0"></i>to be filled by Division &nbsp; <i style="background:#f4f7fb"></i>HQ data &nbsp; <i style="background:#eef1f4"></i>locked (already Yes / Disposed in an earlier report)</div>
   <div class="twrap"><table id="tbl"><thead><tr id="thr"></tr></thead><tbody id="tb"></tbody></table></div>
   <div id="errs" class="errs hide"></div>
-  <div class="bar"><button id="submitBtn" disabled>Submit</button> <button id="dlBtn" class="hide" style="background:#0d7a3f">&#11015; Download Excel (my list)</button><span class="stat" id="subMsg"></span></div>
+  <div class="bar"><button id="submitBtn" disabled>Submit</button> <button id="dlBtn" class="hide" style="background:#0d7a3f">&#11015; Download Excel (Welcome + Alert list)</button><span class="stat" id="subMsg"></span></div>
 </div>
 
 <script>
@@ -276,7 +276,7 @@ function dlList(){
   XLSX.writeFile(wb, 'GST-WL_' + u.replace(/[^A-Za-z0-9-]/g, '') + '_' + $('week').value + '.xlsx');
 }
 $('dlBtn').onclick = dlList;
-function dlShow(){ const any = Object.keys(DATA).some(t => DATA[t].submitted); $('dlBtn').classList.toggle('hide', !any); }
+function dlShow(){ const any = Object.keys(DATA).some(t => DATA[t].letters && DATA[t].letters.length); $('dlBtn').classList.toggle('hide', !any); }
 init();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
