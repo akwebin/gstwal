@@ -82,7 +82,7 @@ async function overview(){
   let h = '';
   Object.keys(r.types).forEach(k => { const t = r.types[k];
     h += '<p><b>' + t.label + '</b> &mdash; ' + t.total + ' letters</p><div class="tw"><table><tr><th>Unit</th><th>Cases</th><th>'+esc(t.doneLabel)+'</th><th>Other action</th><th>Not updated</th></tr>' +
-      Object.keys(t.byUnit).map(u => { const b = t.byUnit[u]; return '<tr><td class="l">'+esc(u)+'</td><td>'+b.total+'</td><td>'+b.yes+'</td><td>'+b.no+'</td><td>'+b.blank+'</td></tr>'; }).join('') + '</table></div>'; });
+      Object.keys(t.byUnit).filter(u => !(k === 'Welcome' && u === 'HQ-AE')).map(u => { const b = t.byUnit[u]; return '<tr><td class="l">'+esc(u)+'</td><td>'+b.total+'</td><td>'+b.yes+'</td><td>'+b.no+'</td><td>'+b.blank+'</td></tr>'; }).join('') + '</table></div>'; });
   $('ov').innerHTML = h;
   $('lg').innerHTML = '<tr><th>Time</th><th>Type</th><th>Batch</th><th>Chunk</th><th>Mode</th><th>New</th><th>Upd</th><th>Same</th><th>Err</th><th>Action</th></tr>' + r.log.map(v => '<tr>' + v.map(c => '<td>'+esc(c)+'</td>').join('') + '</tr>').join('');
 }

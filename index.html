@@ -196,7 +196,7 @@ function renderRows(){
     const lock = l.locked || readonly, tr = document.createElement('tr'); tr.dataset.i = i; if (lock) tr.className = 'locked';
     const dis = lock ? ' disabled' : '';
     let h = '<td class="num">' + (i+1) + '</td><td class="hq">' + fmt(l.date) + '</td>';
-    S.hq.forEach(c => { const v = l.f[c.k]; h += '<td class="hq">' + esc(c.k === 'ITC_Involved' && v !== '' ? Number(v).toLocaleString('en-IN') : v) + '</td>'; });
+    S.hq.forEach(c => { const v = c.k === 'Division' ? $('unit').value : l.f[c.k]; h += '<td class="hq">' + esc(c.k === 'ITC_Involved' && v !== '' ? Number(v).toLocaleString('en-IN') : v) + '</td>'; });
     S.edit.forEach(f => {
       const v = l.f[f.k] == null ? '' : l.f[f.k];
       if (f.opts) h += '<td class="e"><select data-k="' + f.k + '"' + dis + '><option value=""></option>' + f.opts.map(o => '<option' + (v === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></td>';
@@ -269,7 +269,7 @@ function dlList(){
   saveEdits(); const wb = XLSX.utils.book_new(), u = $('unit').value, unitTxt = $('unit').selectedOptions[0] ? $('unit').selectedOptions[0].textContent : u;
   Object.keys(DATA).forEach(t => { const d = DATA[t], S = d.schema; if (!d.letters || !d.letters.length) return;
     const hd = ['Sr. No.', S.dateLabel].concat(S.hq.map(c => c.l), S.edit.map(f => f.l)), a = [hd];
-    d.letters.forEach((l, i) => a.push([i + 1, S.key === 'Alert' ? fmt(l.date).replace(/-/g, '.') : fmt(l.date)].concat(S.hq.map(c => { const v = l.f[c.k]; return c.k === 'ITC_Involved' && v !== '' && v != null ? Number(v) : (v == null ? '' : v); }), S.edit.map(f => l.f[f.k] == null ? '' : l.f[f.k]))));
+    d.letters.forEach((l, i) => a.push([i + 1, S.key === 'Alert' ? fmt(l.date).replace(/-/g, '.') : fmt(l.date)].concat(S.hq.map(c => { const v = c.k === 'Division' ? u : l.f[c.k]; return c.k === 'ITC_Involved' && v !== '' && v != null ? Number(v) : (v == null ? '' : v); }), S.edit.map(f => l.f[f.k] == null ? '' : l.f[f.k]))));
     const ws = XLSX.utils.aoa_to_sheet(a); ws['!cols'] = hd.map((h, i) => ({wch: i < 2 ? 12 : /Remarks|Name|Reference/.test(h) ? 34 : 18}));
     XLSX.utils.book_append_sheet(wb, ws, S.label.slice(0, 31)); });
   if (!wb.SheetNames.length) return;
