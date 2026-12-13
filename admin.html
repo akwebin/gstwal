@@ -100,9 +100,9 @@ function normHeader(h){ return String(h == null ? '' : h).toLowerCase().replace(
 function normDiv(v){ return String(v == null ? '' : v).toUpperCase().replace(/\s+/g, ' ').trim(); }
 const TD = {
   Welcome: { anchor:'gstin', dateLabel:'Letter Date',
-    map:{srno:'sr', letterdate:'Letter_Date', division:'Division', gstin:'GSTIN', legalname:'Legal_Name', tradename:'Trade_Name', commissionerate:'Commissionerate', range:'Range', centrestate:'Centre_State', actiontakenyesno:'Action_Taken', actiontaken:'Action_Taken', remarks:'Remarks'},
-    note:'Welcome Letters columns read: Sr. No. | Letter Date | Division | GSTIN | Legal Name | Trade Name | Commissionerate | Range | Centre/State | Action Taken (Yes/No) | Remarks. The header row is found automatically (looks for "GSTIN"). Sheets without it (e.g. "Summary") are ignored; the same letter repeated in other sheets is read once.',
-    cols:['Sr. No.','Letter Date','Division','GSTIN','Legal Name','Trade Name','Commissionerate','Range','Centre/State','Action Taken (Yes/No)','Remarks'],
+    map:{srno:'sr', letterdate:'Letter_Date', division:'Division', gstin:'GSTIN', legalname:'Legal_Name', tradename:'Trade_Name', range:'Range', centrestate:'Centre_State', actiontakenyesno:'Action_Taken', actiontaken:'Action_Taken', remarks:'Remarks'},
+    note:'Welcome Letters columns read: Sr. No. | Letter Date | Division | GSTIN | Legal Name | Trade Name | Range | Centre/State | Action Taken (Yes/No) | Remarks. The header row is found automatically (looks for "GSTIN"). Sheets without it (e.g. "Summary") are ignored; the same letter repeated in other sheets is read once.',
+    cols:['Sr. No.','Letter Date','Division','GSTIN','Legal Name','Trade Name','Range','Centre/State','Action Taken (Yes/No)','Remarks'],
     prev:[['Letter_Date','Date'],['Division','Division'],['GSTIN','GSTIN'],['Legal_Name','Legal Name'],['Range','Range'],['Action_Taken','Action']] },
   Alert: { anchor:'receiptforwardingdate', dateLabel:'Receipt/Forwarding Date',
     map:{casesino:'Case_No', receiptforwardingdate:'Letter_Date', alertcircularnoletterreference:'Circular_Ref', nameoffakeentitytaxpayer:'Fake_Name', gstinoffakeentitytaxpayer:'Fake_GSTIN', recipientsupplierothername:'Other_Name', recipientsupplierothergstin:'Other_GSTIN', typeofcollusionrecipientsupplierother:'Collusion_Type', itcinvolved:'ITC_Involved', actiontakendisposedunderinvpending:'Action_Taken', actiontaken:'Action_Taken', remarks:'Remarks', division:'Division', nameofthedivision:'Division', nameofdivision:'Division', unit:'Division', unitname:'Division', nameoftheunit:'Division', divisionunit:'Division', divisionorunit:'Division'},
@@ -188,7 +188,7 @@ $('tpl').onclick = () => {
   XLSX.utils.book_append_sheet(wb, ws, 'Register'); XLSX.writeFile(wb, 'GST-WL_' + type + '_Upload_Template.xlsx');
 };
 const EF = {
- Welcome:[['GSTIN','GSTIN'],['Legal_Name','Legal Name'],['Trade_Name','Trade Name'],['Commissionerate','Commissionerate'],['Range','Range'],['Centre_State','Centre/State','sel',['Centre','State']],['Action_Taken','Action Taken','sel',['Yes','No']],['Remarks','Remarks','ta']],
+ Welcome:[['GSTIN','GSTIN'],['Legal_Name','Legal Name'],['Trade_Name','Trade Name'],['Range','Range'],['Centre_State','Centre/State','sel',['Centre','State']],['Action_Taken','Action Taken','sel',['Yes','No']],['Remarks','Remarks','ta']],
  Alert:[['Case_No','Case No.'],['Circular_Ref','Circular / Letter Ref','ta'],['Fake_Name','Fake Entity Name'],['Fake_GSTIN','Fake GSTIN'],['Other_Name','Recipient/Supplier Name'],['Other_GSTIN','Recipient/Supplier GSTIN'],['ITC_Involved','ITC Involved'],['Collusion_Type','Type of Collusion','sel',['Recipient','Supplier','Other']],['Action_Taken','Action Taken','sel',['Disposed','Under Inv','Pending']],['Remarks','Remarks','ta']]
 };
 const UNITS = ['HAL-1','HAL-2','JPD','KGP','A&N','HQ-AE'];
