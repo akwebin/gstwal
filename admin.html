@@ -41,10 +41,10 @@ table.ed td{padding:2px;vertical-align:top;font-size:12px}table.ed input,table.e
 <div class="card"><h2>3. Find / correct / re-open a case</h2>
  <div class="row"><div><label class="l">Type</label><select id="stype"><option value="Welcome">Welcome</option><option value="Alert">Alert</option></select></div>
  <div><label class="l">Unit</label><select id="sunit"><option value="">All units</option><option value="HAL-1">HAL-1</option><option value="HAL-2">HAL-2</option><option value="JPD">JPD</option><option value="KGP">KGP</option><option value="A&amp;N">A&amp;N</option><option value="HQ-AE">HQ-AE</option></select></div>
- <div><label class="l">GSTIN / name / circular (min 3 characters, or leave blank to list the whole unit)</label><input type="text" id="q" style="width:280px"></div><button id="search">Search / List</button></div>
+ <div><label class="l">GSTIN / name / circular (min 3 characters, or leave blank to list the whole unit)</label><input type="text" id="q" style="width:280px"></div><button id="search">Search / List</button> <button id="addrow" class="g">+ Add blank row</button></div>
  <div id="smsg" class="note"></div>
  <div class="tw" style="max-height:520px"><table id="sres" class="ed"></table></div>
- <div class="note">Edit any cell and press <b>Save</b> on that row (date, unit, GSTIN/names, ITC, Type of Collusion, Action, Remarks, ...). The case keeps its identity, so earlier filings stay linked. "Re-open" clears the Action Taken so the Division can edit the case again even if it was locked.</div></div>
+ <div class="note"><b>+ Add blank row</b> puts an empty row at the top: fill Date, Unit and the case details, then press <b>Save</b> (a new case is created; Case No. is numbered automatically if left blank). <b>Delete</b> removes a case permanently from the list, the reports and the filed snapshots. The list is always in Letter Date order (oldest first), so a letter dated 07-10-2026 comes before 14-10-2026.<br>Edit any cell and press <b>Save</b> on that row (date, unit, GSTIN/names, ITC, Type of Collusion, Action, Remarks, ...). The case keeps its identity, so earlier filings stay linked. "Re-open" clears the Action Taken so the Division can edit the case again even if it was locked.</div></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -200,29 +200,58 @@ function cell(f, v){
   if (t === 'ta') return '<td class="rm"><textarea data-k="'+k+'" rows="2" wrap="soft">'+esc(v)+'</textarea></td>';
   return '<td><input type="text" data-k="'+k+'" value="'+esc(v)+'"></td>';
 }
+let curType = null;
+const unitsFor = t => t === 'Welcome' ? UNITS.filter(u => u !== 'HQ-AE') : UNITS;
+function headHtml(type){ return '<tr><th>#</th><th>Date (dd-mm-yyyy)</th><th>Unit</th>' + EF[type].map(f => '<th>'+f[1]+'</th>').join('') + '<th>Last filed</th><th></th></tr>'; }
+function renumber(){ [...document.querySelectorAll('#sres tr[data-r]')].forEach((tr,i) => { tr.cells[0].textContent = i+1; }); }
+function mkRow(type, l, isNew){
+  const tr = document.createElement('tr'); tr.dataset.r = '1'; tr._id = isNew ? null : l.id; if (isNew) tr.classList.add('dirty');
+  const F = EF[type], f = l.f || {};
+  tr.innerHTML = '<td></td><td><input type="text" data-k="Letter_Date" value="'+(isNew ? '' : dmy(l.date))+'" placeholder="dd-mm-yyyy" style="width:92px"></td><td><select data-k="Unit">' +
+    (isNew ? '<option value=""></option>' : '') + unitsFor(type).map(u => '<option'+(u===l.unit?' selected':'')+'>'+u.replace('&','&amp;')+'</option>').join('') + '</select></td>' +
+    F.map(x => cell(x, f[x[0]] == null ? '' : f[x[0]])).join('') + '<td>'+esc(l.lastWeek ? dmy(l.lastWeek) : '')+'</td>' +
+    '<td class="nw"><button class="s sv">'+(isNew ? 'Save new' : 'Save')+'</button> <button class="s ro"'+(isNew ? ' disabled' : '')+'>Re-open</button> <button class="s dl" style="background:#b00020;color:#fff">Delete</button></td>';
+  const sv = tr.querySelector('.sv'), ro = tr.querySelector('.ro'), dl = tr.querySelector('.dl');
+  tr.oninput = tr.onchange = () => { sv.textContent = tr._id ? 'Save' : 'Save new'; sv.disabled = false; tr.classList.add('dirty'); };
+  sv.onclick = async () => {
+    const fl = {}; [...tr.querySelectorAll('[data-k]')].forEach(el => { fl[el.dataset.k] = el.value; });
+    const d = parseDmy(fl.Letter_Date); if (!d){ alert('Date must be dd-mm-yyyy'); return; } fl.Letter_Date = d;
+    if (!tr._id && !fl.Unit){ alert('Choose the Unit'); return; }
+    sv.disabled = true; sv.textContent = 'Saving...';
+    const x = tr._id ? await post({Action:'adminEdit', Type:type, LetterID:tr._id, Fields:fl, BatchId:'edit'}) : await post({Action:'adminAdd', Type:type, Fields:fl, BatchId:'add'});
+    if (x.status === 'success'){
+      if (!tr._id){ tr._id = x.id; ro.disabled = false; sv.textContent = 'Added'; const c = tr.querySelector('[data-k=Case_No]'); if (c && x.f) c.value = x.f.Case_No; }
+      else sv.textContent = x.changed ? 'Saved' : 'No change';
+      tr.classList.remove('dirty');
+    } else { sv.textContent = tr._id ? 'Save' : 'Save new'; sv.disabled = false; alert((x.errors || [x.message || 'Failed']).join('\n')); }
+  };
+  ro.onclick = async () => { if (!tr._id || !confirm('Re-open this case (clear Action Taken)?')) return; ro.disabled = true;
+    const x = await post({Action:'adminReopen', Type:type, LetterIDs:[tr._id], BatchId:'reopen'}); ro.textContent = x.status === 'success' ? 'Re-opened' : 'Failed';
+    if (x.status === 'success'){ const a = tr.querySelector('[data-k=Action_Taken]'); if (a) a.value = ''; } };
+  dl.onclick = async () => {
+    if (!tr._id){ tr.remove(); renumber(); return; }
+    if (!confirm('DELETE this case permanently?\nIt will also disappear from reports and filed snapshots. This cannot be undone.')) return;
+    dl.disabled = true; dl.textContent = 'Deleting...';
+    const x = await post({Action:'adminDelete', Type:type, LetterIDs:[tr._id], BatchId:'delete'});
+    if (x.status === 'success'){ tr.remove(); renumber(); $('smsg').textContent = 'Deleted. ' + document.querySelectorAll('#sres tr[data-r]').length + ' case(s) shown'; overview(); }
+    else { dl.disabled = false; dl.textContent = 'Delete'; alert(x.message || 'Delete failed'); }
+  };
+  return tr;
+};
 $('search').onclick = async () => {
   const type = $('stype').value; $('smsg').textContent = 'Searching...';
   const r = await jsonp({action:'adminSearch', unit:'HQ', password:PW, type:type, q:$('q').value, u:$('sunit').value}).catch(e => ({status:'error',message:e.message}));
-  if (r.status !== 'success'){ $('sres').innerHTML = ''; $('smsg').textContent = r.message || 'Error'; return; }
+  if (r.status !== 'success'){ $('sres').innerHTML = ''; curType = null; $('smsg').textContent = r.message || 'Error'; return; }
   $('smsg').textContent = r.total + ' case(s)' + (r.total > r.letters.length ? ' - showing first ' + r.letters.length + ', narrow the search' : '');
-  const F = EF[type];
-  $('sres').innerHTML = '<tr><th>#</th><th>Date (dd-mm-yyyy)</th><th>Unit</th>' + F.map(f => '<th>'+f[1]+'</th>').join('') + '<th>Last filed</th><th></th></tr>' + r.letters.map((l,i) =>
-    '<tr data-i="'+i+'"><td>'+(i+1)+'</td><td><input type="text" data-k="Letter_Date" value="'+dmy(l.date)+'" style="width:92px"></td><td><select data-k="Unit">' + UNITS.map(u => '<option'+(u===l.unit?' selected':'')+'>'+u.replace('&','&amp;')+'</option>').join('') + '</select></td>' +
-    F.map(f => cell(f, l.f[f[0]] == null ? '' : l.f[f[0]])).join('') + '<td>'+esc(l.lastWeek ? dmy(l.lastWeek) : '')+'</td><td class="nw"><button class="s sv">Save</button> <button class="s ro">Re-open</button></td></tr>').join('');
-  [...document.querySelectorAll('#sres tr[data-i]')].forEach(tr => {
-    const l = r.letters[+tr.dataset.i], sv = tr.querySelector('.sv'), ro = tr.querySelector('.ro');
-    tr.oninput = tr.onchange = () => { sv.textContent = 'Save'; sv.disabled = false; tr.classList.add('dirty'); };
-    sv.onclick = async () => {
-      const f = {}; [...tr.querySelectorAll('[data-k]')].forEach(el => { f[el.dataset.k] = el.value; });
-      const d = parseDmy(f.Letter_Date); if (!d){ alert('Date must be dd-mm-yyyy'); return; } f.Letter_Date = d;
-      sv.disabled = true; sv.textContent = 'Saving...';
-      const x = await post({Action:'adminEdit', Type:type, LetterID:l.id, Fields:f, BatchId:'edit'});
-      if (x.status === 'success'){ sv.textContent = x.changed ? 'Saved' : 'No change'; tr.classList.remove('dirty'); }
-      else { sv.textContent = 'Save'; sv.disabled = false; alert((x.errors || [x.message || 'Failed']).join('\n')); }
-    };
-    ro.onclick = async () => { if (!confirm('Re-open this case (clear Action Taken)?')) return; ro.disabled = true;
-      const x = await post({Action:'adminReopen', Type:type, LetterIDs:[l.id], BatchId:'reopen'}); ro.textContent = x.status === 'success' ? 'Re-opened' : 'Failed';
-      if (x.status === 'success'){ const a = tr.querySelector('[data-k=Action_Taken]'); if (a) a.value = ''; } };
-  });
+  curType = type; $('sres').innerHTML = headHtml(type);
+  r.letters.forEach(l => $('sres').appendChild(mkRow(type, l, false)));
+  renumber();
+};
+$('addrow').onclick = () => {
+  const type = $('stype').value;
+  if (curType !== type || !$('sres').rows.length){ curType = type; $('sres').innerHTML = headHtml(type); $('smsg').textContent = 'New ' + type + ' case - fill the row and press Save new'; }
+  const u = $('sunit').value, tr = mkRow(type, {unit: unitsFor(type).indexOf(u) > -1 ? u : '', f:{}}, true);
+  const head = $('sres').rows[0]; head.parentNode.insertBefore(tr, head.nextSibling);
+  renumber(); tr.querySelector('[data-k=Letter_Date]').focus();
 };
 </script></body></html>
